@@ -1,10 +1,7 @@
-// ============================================================================
-// Battle — pirate combat screen (L1+)
-// APPLIES WIZARD LESSONS:
-//   F1 (unmount safety): timeoutsRef + scheduleTimeout
-//   F2 (reset-on-render): timer useEffect deps EXCLUDE `game` full value
-//   F3 (enable-condition): CapsLock only toggles when spell expects it
-// ============================================================================
+// ===========================================================================
+// Battle — SEN accuracy-first combat
+// softFail · TTS · case pair · big/qwerty kb · no timer on practice
+// ===========================================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../contexts/GameContext';
@@ -15,13 +12,23 @@ import { Ship } from '../components/Ship';
 import { EnemyShip } from '../components/EnemyShip';
 import { SeaBackground } from '../components/SeaBackground';
 import { ComboMeter } from '../components/ComboMeter';
-import { getLevel } from '../config/levels';
-import { tokensMatch, tokenDisplay } from '../lib/spellMatch';
+import { getLevelByTrack } from '../config/levels';
+import { tokensMatchFlexible, tokenDisplay, casePairLabel } from '../lib/spellMatch';
 import { calculateStars } from '../lib/stars';
-import type { KeyToken, Spell } from '../types';
+import {
+  speakLetter,
+  speakCorrect,
+  speakWrong,
+  unlockSpeech,
+  stopSpeak,
+} from '../lib/tts';
+import type { KeyToken, KbMode, LevelTrack, Spell } from '../types';
 
 interface BattleProps {
   levelId: number;
+  track?: LevelTrack;
+  kbMode?: KbMode;
+  onKbModeChange?: (mode: KbMode) => void;
   onExit: (won: boolean, stars: 0 | 1 | 2 | 3) => void;
 }
 
@@ -38,8 +45,14 @@ const VARIANTS: Array<'scout' | 'patrol' | 'frigate' | 'warship' | 'ghost'> = [
   'scout', 'scout', 'patrol', 'frigate', 'warship', 'ghost',
 ];
 
-export function Battle({ levelId, onExit }: BattleProps) {
-  const level = getLevel(levelId);
+export function Battle({
+  levelId,
+  track = 'practice',
+  kbMode = 'big',
+  onKbModeChange,
+  onExit,
+}: BattleProps) {
+  const level = getLevelByTrack(track, levelId);
   const game = useGame();
   const [spellIdx, setSpellIdx] = useState(0);
   const [tokenIdx, setTokenIdx] = useState(0);
@@ -47,32 +60,40 @@ export function Battle({ levelId, onExit }: BattleProps) {
   const [mistakes, setMistakes] = useState(0);
   const [waveComplete, setWaveComplete] = useState(false);
   const [cannonFlash, setCannonFlash] = useState(false);
+  const [feedback, setFeedback] = useState<'ok' | 'try' | null>(null);
   const timeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const spokenSpellRef = useRef<string>('');
 
   const currentSpell: Spell | undefined = level.spells[spellIdx];
   const currentTarget: KeyToken | null = currentSpell?.tokens[tokenIdx] ?? null;
+  const caseInsensitive = level.caseInsensitive ?? track === 'practice';
+  const softFail = level.softFail ?? track === 'practice';
 
-  // Initialize / reset on level change
+  useEffect(() => {
+    unlockSpeech();
+  }, []);
+
   useEffect(() => {
     game.setLevel(level.id, level.spells.length);
     setSpellIdx(0);
     setTokenIdx(0);
     setMistakes(0);
     setWaveComplete(false);
+    setFeedback(null);
+    spokenSpellRef.current = '';
     spawnWave(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [levelId]);
+  }, [levelId, track]);
 
-  // Cancel pending timeouts on unmount (F1 lesson)
   useEffect(() => {
     const timeouts = timeoutsRef.current;
     return () => {
       timeouts.forEach((t) => clearTimeout(t));
       timeouts.clear();
+      stopSpeak();
     };
   }, []);
 
-  /** Helper to schedule a timeout that's auto-cancelled on unmount */
   const scheduleTimeout = useCallback((fn: () => void, ms: number): void => {
     const id = setTimeout(() => {
       timeoutsRef.current.delete(id);
@@ -81,16 +102,25 @@ export function Battle({ levelId, onExit }: BattleProps) {
     timeoutsRef.current.add(id);
   }, []);
 
-  // Multi-enemy wave spawner
   const spawnWave = useCallback((idx: number) => {
     const spell = level.spells[idx];
     if (!spell) return;
     const firstChar = spell.tokens.find((t) => t.kind === 'char');
-    if (!firstChar || firstChar.kind !== 'char') return;
+    if (!firstChar || firstChar.kind !== 'char') {
+      // non-char lead (delete etc.) — still show a placeholder ship
+      setEnemies([{
+        id: `e-${idx}-0`,
+        rune: '?',
+        hp: 1,
+        maxHp: 1,
+        x: 50,
+        y: 32,
+      }]);
+      return;
+    }
 
     const count = Math.max(1, level.enemiesPerWave);
     const newEnemies: ActiveEnemy[] = [];
-
     for (let i = 0; i < count; i++) {
       const t = count === 1 ? 0.5 : i / (count - 1);
       const xPct = 18 + t * 64;
@@ -107,9 +137,17 @@ export function Battle({ levelId, onExit }: BattleProps) {
     setEnemies(newEnemies);
   }, [level.spells, level.enemiesPerWave]);
 
-  // Timer countdown — F2 lesson: do NOT include `game` full value in deps,
-  // but DO include `game.gameStatus` so the effect re-runs when setLevel flips
-  // status from 'idle' to 'playing' on initial mount.
+  // Speak current target letter when it changes
+  useEffect(() => {
+    if (game.gameStatus !== 'playing' || waveComplete) return;
+    if (!currentTarget || currentTarget.kind !== 'char') return;
+    const key = `${spellIdx}:${tokenIdx}:${currentTarget.value}`;
+    if (spokenSpellRef.current === key) return;
+    spokenSpellRef.current = key;
+    scheduleTimeout(() => speakLetter(currentTarget.value), 200);
+  }, [currentTarget, spellIdx, tokenIdx, game.gameStatus, waveComplete, scheduleTimeout]);
+
+  // Timer — practice usually timeLimit=0
   useEffect(() => {
     if (level.timeLimit <= 0) return;
     if (game.gameStatus !== 'playing' || waveComplete) return;
@@ -131,33 +169,36 @@ export function Battle({ levelId, onExit }: BattleProps) {
 
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spellIdx, levelId, level.timeLimit, waveComplete, game.gameStatus]);
+  }, [spellIdx, levelId, track, level.timeLimit, waveComplete, game.gameStatus]);
 
-  // Spell complete handler
   const handleSpellComplete = useCallback(() => {
     setEnemies([]);
     setWaveComplete(true);
+    setFeedback('ok');
     scheduleTimeout(() => {
       const next = spellIdx + 1;
       if (next >= level.spells.length) {
-        const stars = calculateStars(mistakes, level.spells.length);
+        // softFail practice: stars by completion, mistakes ignored for gold
+        const stars = softFail
+          ? (3 as 0 | 1 | 2 | 3)
+          : calculateStars(mistakes, level.spells.length);
         game.setStatus('won');
         onExit(true, stars);
       } else {
         setSpellIdx(next);
         setTokenIdx(0);
         setWaveComplete(false);
+        setFeedback(null);
         game.setWave(next + 1, level.spells.length);
         spawnWave(next);
       }
-    }, 600);
-  }, [spellIdx, level.spells.length, mistakes, game, onExit, spawnWave, scheduleTimeout]);
+    }, 500);
+  }, [spellIdx, level.spells.length, mistakes, game, onExit, spawnWave, scheduleTimeout, softFail]);
 
-  // Key handler
   const handleKey = useCallback((token: KeyToken) => {
     if (game.gameStatus !== 'playing' || waveComplete) return;
+    unlockSpeech();
 
-    // F3 lesson: CapsLock only when spell expects it
     if (token.kind === 'capslock') {
       const spellExpectsCaps =
         currentTarget?.kind === 'capslock' || currentSpell?.requiresCapsLock === true;
@@ -176,7 +217,6 @@ export function Battle({ levelId, onExit }: BattleProps) {
 
     if (!currentTarget) return;
 
-    // Cannon type switch (1/5/0) when spell power enabled
     if (token.kind === 'char' && level.spellPowerEnabled) {
       const ch = token.value.toLowerCase();
       if (ch === '5' && game.combo >= 3) {
@@ -193,7 +233,6 @@ export function Battle({ levelId, onExit }: BattleProps) {
       }
     }
 
-    // Backspace: undo last typed char (never a spell token match)
     if (token.kind === 'backspace') {
       if (level.backspaceEnabled && tokenIdx > 0) {
         setTokenIdx((i) => i - 1);
@@ -201,18 +240,32 @@ export function Battle({ levelId, onExit }: BattleProps) {
       return;
     }
 
-    // Delete / other tokens: must match current target to advance (fixes L13)
-    // Check if pressed key matches the current target
-    const matches = tokensMatch(token, currentTarget);
+    const matches = tokensMatchFlexible(token, currentTarget, caseInsensitive);
     if (!matches) {
+      if (softFail) {
+        // ignore wrong key — light feedback only, no mistake / no interrupt
+        setFeedback('try');
+        speakWrong();
+        scheduleTimeout(() => setFeedback(null), 600);
+        return;
+      }
       setMistakes((m) => m + 1);
       game.resetCombo();
+      setFeedback('try');
+      speakWrong();
+      scheduleTimeout(() => setFeedback(null), 600);
       return;
     }
 
-    // Correct press — visual flash
+    // Correct
     setCannonFlash(true);
+    setFeedback('ok');
     scheduleTimeout(() => setCannonFlash(false), 200);
+    scheduleTimeout(() => setFeedback(null), 400);
+
+    if (token.kind === 'char') {
+      speakCorrect(currentTarget.kind === 'char' ? currentTarget.value : token.value);
+    }
 
     game.addScore(10);
     game.incCombo();
@@ -222,7 +275,10 @@ export function Battle({ levelId, onExit }: BattleProps) {
     } else {
       setTokenIdx((i) => i + 1);
     }
-  }, [game, currentTarget, currentSpell, tokenIdx, level, waveComplete, handleSpellComplete, scheduleTimeout]);
+  }, [
+    game, currentTarget, currentSpell, tokenIdx, level, waveComplete,
+    handleSpellComplete, scheduleTimeout, caseInsensitive, softFail,
+  ]);
 
   useKeyboard({
     enabled: game.gameStatus === 'playing' && !waveComplete,
@@ -231,7 +287,9 @@ export function Battle({ levelId, onExit }: BattleProps) {
   });
 
   const needsCaps = currentSpell?.requiresCapsLock && !game.capLockOn;
-  const variant = VARIANTS[Math.min(level.id, VARIANTS.length - 1)];
+  const variant = VARIANTS[Math.min(level.id % VARIANTS.length, VARIANTS.length - 1)];
+  const targetChar =
+    currentTarget?.kind === 'char' ? currentTarget.value : null;
 
   return (
     <div className="scene h-full w-full overflow-hidden relative">
@@ -239,7 +297,7 @@ export function Battle({ levelId, onExit }: BattleProps) {
       <HUD />
 
       {/* Spell banner */}
-      <div className="absolute top-14 left-4 z-10 flex items-center gap-2">
+      <div className="absolute top-14 left-4 z-10 flex items-center gap-2 flex-wrap max-w-[70%]">
         <div
           className="px-3 py-1.5 rounded-lg text-xs flex items-center gap-2"
           style={{
@@ -250,37 +308,76 @@ export function Battle({ levelId, onExit }: BattleProps) {
           }}
         >
           <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-          <span>第 {game.currentWave} / {game.totalWaves} 艦</span>
-          <span style={{ color: 'var(--color-pirate-gold)', paddingLeft: 8, borderLeft: '1px solid rgba(220, 38, 38, 0.3)' }}>
-            💣 {currentSpell?.name ?? level.name}
+          <span>
+            {game.currentWave} / {game.totalWaves}
+          </span>
+          <span
+            style={{
+              color: 'var(--color-pirate-gold)',
+              paddingLeft: 8,
+              borderLeft: '1px solid rgba(220, 38, 38, 0.3)',
+            }}
+          >
+            {level.name}
           </span>
         </div>
         {needsCaps && (
           <div
-            className="px-3 py-1.5 rounded-lg text-xs flex items-center gap-2"
+            className="px-3 py-1.5 rounded-lg text-xs"
             style={{
               background: 'rgba(251, 191, 36, 0.15)',
               border: '1px solid rgba(251, 191, 36, 0.5)',
               color: 'var(--color-pirate-gold)',
-              backdropFilter: 'blur(8px)',
-              animation: 'pulse-glow 1.5s ease-in-out infinite',
             }}
           >
-            ⇪ 請按 Caps Lock
+            ⇪ Caps Lock
           </div>
         )}
       </div>
 
+      {/* Big target letter + case pair */}
+      {targetChar && (
+        <div
+          className="absolute left-1/2 -translate-x-1/2 z-10 text-center"
+          style={{ top: '12%' }}
+        >
+          <div
+            className="font-mono font-bold leading-none"
+            style={{
+              fontSize: 'clamp(64px, 14vw, 120px)',
+              color: 'var(--color-pirate-gold)',
+              textShadow: '0 0 24px rgba(251,191,36,0.45)',
+            }}
+          >
+            {targetChar}
+          </div>
+          <div
+            className="mt-1 text-lg font-semibold"
+            style={{ color: 'var(--color-pirate-cyan)' }}
+          >
+            {casePairLabel(targetChar)}
+          </div>
+          {feedback === 'ok' && (
+            <div className="mt-2 text-3xl font-bold" style={{ color: 'var(--color-pirate-green)' }}>
+              ✓ 啱喇
+            </div>
+          )}
+          {feedback === 'try' && (
+            <div className="mt-2 text-xl font-bold" style={{ color: 'var(--color-pirate-ink-mute)' }}>
+              再試一次
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Arena */}
-      <div className="absolute top-0 left-0 right-0 bottom-32">
-        {/* Combo meter (Lv6+) */}
+      <div className="absolute top-0 left-0 right-0 bottom-40">
         {level.comboEnabled && (
           <div className="absolute top-32 right-4 z-10">
             <ComboMeter combo={game.combo} />
           </div>
         )}
 
-        {/* Player ship */}
         <div
           className="absolute bottom-2 left-1/2 -translate-x-1/2 z-5"
           style={{
@@ -288,10 +385,9 @@ export function Battle({ levelId, onExit }: BattleProps) {
             transition: 'filter 0.2s',
           }}
         >
-          <Ship size={120} firing={cannonFlash || waveComplete} />
+          <Ship size={110} firing={cannonFlash || waveComplete} />
         </div>
 
-        {/* Enemies */}
         {enemies.map((e) => (
           <div
             key={e.id}
@@ -307,18 +403,22 @@ export function Battle({ levelId, onExit }: BattleProps) {
           </div>
         ))}
 
-        {/* Token progress dots */}
-        {currentSpell && (
-          <div className="absolute top-4 right-4 z-10 flex flex-col gap-1.5 px-3 py-2 rounded-lg"
+        {currentSpell && currentSpell.tokens.length > 1 && (
+          <div
+            className="absolute top-4 right-4 z-10 flex flex-col gap-1.5 px-3 py-2 rounded-lg"
             style={{
               background: 'rgba(10, 20, 40, 0.85)',
               border: '1px solid var(--color-pirate-line)',
               backdropFilter: 'blur(8px)',
-            }}>
-            <div className="text-[9px] uppercase tracking-wider mb-1" style={{ color: 'var(--color-pirate-ink-dim)' }}>
-              指令進度
+            }}
+          >
+            <div
+              className="text-[9px] uppercase tracking-wider mb-1"
+              style={{ color: 'var(--color-pirate-ink-dim)' }}
+            >
+              進度
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex gap-1.5 flex-wrap max-w-[160px]">
               {currentSpell.tokens.map((t, i) => {
                 const isDone = i < tokenIdx;
                 const isCurrent = i === tokenIdx;
@@ -330,18 +430,20 @@ export function Battle({ levelId, onExit }: BattleProps) {
                       background: isDone
                         ? 'rgba(74, 222, 128, 0.2)'
                         : isCurrent
-                        ? 'rgba(34, 211, 238, 0.2)'
-                        : 'var(--color-pirate-bg3)',
+                          ? 'rgba(34, 211, 238, 0.2)'
+                          : 'var(--color-pirate-bg3)',
                       border: `1px solid ${
-                        isDone ? 'var(--color-pirate-green)' :
-                        isCurrent ? 'var(--color-pirate-cyan)' :
-                        'var(--color-pirate-line)'
+                        isDone
+                          ? 'var(--color-pirate-green)'
+                          : isCurrent
+                            ? 'var(--color-pirate-cyan)'
+                            : 'var(--color-pirate-line)'
                       }`,
                       color: isDone
                         ? 'var(--color-pirate-green)'
                         : isCurrent
-                        ? 'var(--color-pirate-cyan)'
-                        : 'var(--color-pirate-ink-mute)',
+                          ? 'var(--color-pirate-cyan)'
+                          : 'var(--color-pirate-ink-mute)',
                     }}
                   >
                     {tokenDisplay(t)}
@@ -353,10 +455,20 @@ export function Battle({ levelId, onExit }: BattleProps) {
         )}
       </div>
 
-      {/* Virtual keyboard */}
-      <VirtualKeyboard target={currentTarget} capsLockOn={game.capLockOn} />
+      <VirtualKeyboard
+        target={currentTarget}
+        capsLockOn={game.capLockOn}
+        mode={track === 'practice' ? kbMode : kbMode === 'big' && (level.allowedKeys?.length ?? 0) > 0 ? kbMode : 'qwerty'}
+        allowedKeys={level.allowedKeys}
+        caseMode={level.caseMode ?? 'upper'}
+        onKey={handleKey}
+        onToggleMode={
+          onKbModeChange
+            ? () => onKbModeChange(kbMode === 'big' ? 'qwerty' : 'big')
+            : undefined
+        }
+      />
 
-      {/* Exit button */}
       <button
         onClick={() => onExit(false, 0)}
         className="absolute top-14 right-3 z-20 px-2.5 py-1.5 rounded text-xs flex items-center gap-1.5"
@@ -366,10 +478,8 @@ export function Battle({ levelId, onExit }: BattleProps) {
           color: 'var(--color-pirate-ink-mute)',
         }}
       >
-        ← 撤退
+        ← 返
       </button>
     </div>
   );
 }
-
-// (tokensMatch, tokenDisplay, calculateStars are imported from src/lib/* for unit testing)

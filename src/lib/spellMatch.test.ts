@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tokensMatch, tokenDisplay } from './spellMatch';
+import { tokensMatch, tokensMatchFlexible, tokenDisplay, casePairLabel } from './spellMatch';
 import type { KeyToken } from '../types';
 
 describe('tokensMatch', () => {
@@ -37,9 +37,24 @@ describe('tokensMatch', () => {
   });
 });
 
+describe('tokensMatchFlexible', () => {
+  it('ignores case when caseInsensitive=true', () => {
+    expect(
+      tokensMatchFlexible({ kind: 'char', value: 'a' }, { kind: 'char', value: 'A' }, true),
+    ).toBe(true);
+  });
+
+  it('keeps case when caseInsensitive=false', () => {
+    expect(
+      tokensMatchFlexible({ kind: 'char', value: 'a' }, { kind: 'char', value: 'A' }, false),
+    ).toBe(false);
+  });
+});
+
 describe('tokenDisplay', () => {
-  it('uppercases char tokens', () => {
-    expect(tokenDisplay({ kind: 'char', value: 'a' })).toBe('A');
+  it('preserves char case for SEN display', () => {
+    expect(tokenDisplay({ kind: 'char', value: 'a' })).toBe('a');
+    expect(tokenDisplay({ kind: 'char', value: 'A' })).toBe('A');
     expect(tokenDisplay({ kind: 'char', value: '5' })).toBe('5');
   });
 
@@ -55,5 +70,12 @@ describe('tokenDisplay', () => {
     expect(tokenDisplay({ kind: 'backspace' })).toBe('⌫');
     expect(tokenDisplay({ kind: 'delete' })).toBe('⌦');
     expect(tokenDisplay({ kind: 'capslock' })).toBe('⇪');
+  });
+});
+
+describe('casePairLabel', () => {
+  it('shows upper / lower pair', () => {
+    expect(casePairLabel('I')).toBe('I / i');
+    expect(casePairLabel('a')).toBe('A / a');
   });
 });

@@ -1,346 +1,632 @@
-// ============================================================================
-// Level configuration — L0 tutorial + L1-L15 cannon commands
-// ============================================================================
+// ===========================================================================
+// Level configuration — SEN 練習主線 + 挑戰保留
+// Practice: 家鍵 → 上排 → 形狀；大寫→小寫→混合；無限時、準確優先
+// ===========================================================================
 
-import type { Level } from '../types';
+import type { CaseMode, Level, Spell } from '../types';
 
-/** L0 — Tutorial: keyboard zones (no enemies) */
-const L0: Level = {
-  id: 0,
-  name: '航海圖',
-  tier: 'tutorial',
-  description: '歡迎來到海盜船長訓練！首先認識你的鍵盤 3 大區域。',
-  spells: [],
-  enemiesPerWave: 0,
-  timeLimit: 0,
-  comboEnabled: false,
-  spellPowerEnabled: false,
-  backspaceEnabled: false,
-  deleteEnabled: false,
-  capsLockEnabled: false,
-};
+function expandSpells(
+  levelId: number,
+  letters: string[],
+  caseMode: CaseMode,
+  rounds = 8,
+): Spell[] {
+  const pool = letters.map((L) => {
+    if (caseMode === 'upper') return L.toUpperCase();
+    if (caseMode === 'lower') return L.toLowerCase();
+    return L; // mixed caller passes mixed already
+  });
 
-/** Helper to build a single-char spell level */
-const singleChar = (id: number, name: string, tier: Level['tier'], ch: string, opts?: Partial<Level>): Level => ({
-  id,
-  name,
-  tier,
-  description: `單字符射擊：${ch.toUpperCase()}`,
-  spells: [{ id: `${id}-${ch}`, name, tokens: [{ kind: 'char', value: ch }] }],
-  enemiesPerWave: 1,
-  timeLimit: 0,
-  comboEnabled: false,
-  spellPowerEnabled: false,
-  backspaceEnabled: false,
-  deleteEnabled: false,
-  capsLockEnabled: false,
-  ...opts,
-});
+  const spells: Spell[] = [];
+  for (let i = 0; i < rounds; i++) {
+    const ch = pool[i % pool.length];
+    // mild shuffle: rotate by round
+    const pick = pool[(i * 3 + 1) % pool.length] ?? ch;
+    spells.push({
+      id: `p${levelId}-${i}-${pick}`,
+      name: pick,
+      tokens: [{ kind: 'char', value: pick }],
+    });
+  }
+  return spells;
+}
 
-export const LEVELS: Level[] = [
-  L0,
+function mixedPool(letters: string[]): string[] {
+  // alternate upper/lower across letters for mixed drills
+  const out: string[] = [];
+  letters.forEach((L, i) => {
+    out.push(i % 2 === 0 ? L.toUpperCase() : L.toLowerCase());
+  });
+  // second pass flip
+  letters.forEach((L, i) => {
+    out.push(i % 2 === 0 ? L.toLowerCase() : L.toUpperCase());
+  });
+  return out;
+}
 
-  // L1 — Left hand (A, S, D, F)
-  {
-    ...singleChar(1, '小巡邏艇', 'apprentice', 'a'),
-    spells: [
-      { id: 'l1-a', name: '左舷巡邏艇', tokens: [{ kind: 'char', value: 'a' }] },
-      { id: 'l1-s', name: '中巡邏艇', tokens: [{ kind: 'char', value: 's' }] },
-      { id: 'l1-d', name: '右巡邏艇', tokens: [{ kind: 'char', value: 'd' }] },
-      { id: 'l1-f', name: '護衛艇', tokens: [{ kind: 'char', value: 'f' }] },
-    ],
-  },
+function practiceLevel(opts: {
+  id: number;
+  name: string;
+  letters: string[];
+  caseMode: CaseMode;
+  keysLabel: string;
+  description: string;
+  rounds?: number;
+}): Level {
+  const { id, name, letters, caseMode, keysLabel, description, rounds = 8 } = opts;
+  const allowed = letters.map((l) => l.toLowerCase());
+  const spells =
+    caseMode === 'mixed'
+      ? expandSpells(id, mixedPool(letters), 'mixed', rounds)
+      : expandSpells(id, letters, caseMode, rounds);
 
-  // L2 — Right hand (J, K, L, ;)
-  {
-    ...singleChar(2, '商船隊', 'apprentice', 'j'),
-    spells: [
-      { id: 'l2-j', name: '小型商船', tokens: [{ kind: 'char', value: 'j' }] },
-      { id: 'l2-k', name: '中型商船', tokens: [{ kind: 'char', value: 'k' }] },
-      { id: 'l2-l', name: '大型商船', tokens: [{ kind: 'char', value: 'l' }] },
-    ],
-  },
-
-  // L3 — Numbers 1-3
-  {
-    ...singleChar(3, '漁船隊', 'apprentice', '1'),
-    spells: [
-      { id: 'l3-1', name: '漁船 1 號', tokens: [{ kind: 'char', value: '1' }] },
-      { id: 'l3-2', name: '漁船 2 號', tokens: [{ kind: 'char', value: '2' }] },
-      { id: 'l3-3', name: '漁船 3 號', tokens: [{ kind: 'char', value: '3' }] },
-    ],
-  },
-
-  // L4 — Numbers 4-6 + 20s timer
-  {
-    ...singleChar(4, '海盜斥侯', 'apprentice', '4'),
-    timeLimit: 20,
-    spells: [
-      { id: 'l4-4', name: '斥侯 4 號', tokens: [{ kind: 'char', value: '4' }] },
-      { id: 'l4-5', name: '斥侯 5 號', tokens: [{ kind: 'char', value: '5' }] },
-      { id: 'l4-6', name: '斥侯 6 號', tokens: [{ kind: 'char', value: '6' }] },
-    ],
-  },
-
-  // L5 — Enter confirm
-  {
-    id: 5,
-    name: '入港申請',
+  return {
+    id,
+    name,
     tier: 'apprentice',
-    description: '打出艦名後按 Enter 確認射擊。',
-    spells: [
-      { id: 'l5-ab', name: '兩艦隊', tokens: [
-        { kind: 'char', value: 'a' },
-        { kind: 'char', value: 'b' },
-        { kind: 'enter' },
-      ]},
-    ],
+    description,
+    spells,
     enemiesPerWave: 1,
-    timeLimit: 20,
+    timeLimit: 0,
+    comboEnabled: false,
+    spellPowerEnabled: false,
+    backspaceEnabled: false,
+    deleteEnabled: false,
+    capsLockEnabled: caseMode !== 'lower',
+    track: 'practice',
+    caseMode,
+    allowedKeys: allowed,
+    softFail: true,
+    caseInsensitive: caseMode !== 'mixed',
+    keysLabel,
+  };
+}
+
+/** SEN 練習主線（逐步解鎖） */
+export const PRACTICE_LEVELS: Level[] = [
+  // —— 家鍵左 ASDF ——
+  practiceLevel({
+    id: 1,
+    name: '家鍵左 · 大寫',
+    letters: ['A', 'S', 'D', 'F'],
+    caseMode: 'upper',
+    keysLabel: 'A S D F',
+    description: '左手家鍵大寫。撳啱就開炮。',
+  }),
+  practiceLevel({
+    id: 2,
+    name: '家鍵左 · 小寫',
+    letters: ['A', 'S', 'D', 'F'],
+    caseMode: 'lower',
+    keysLabel: 'a s d f',
+    description: '左手家鍵小寫。',
+  }),
+  practiceLevel({
+    id: 3,
+    name: '家鍵左 · 混合',
+    letters: ['A', 'S', 'D', 'F'],
+    caseMode: 'mixed',
+    keysLabel: 'A a S s',
+    description: '大寫同小寫一齊練。',
+  }),
+
+  // —— 家鍵右 JKL ——
+  practiceLevel({
+    id: 4,
+    name: '家鍵右 · 大寫',
+    letters: ['J', 'K', 'L'],
+    caseMode: 'upper',
+    keysLabel: 'J K L',
+    description: '右手家鍵大寫。',
+  }),
+  practiceLevel({
+    id: 5,
+    name: '家鍵右 · 小寫',
+    letters: ['J', 'K', 'L'],
+    caseMode: 'lower',
+    keysLabel: 'j k l',
+    description: '右手家鍵小寫。',
+  }),
+  practiceLevel({
+    id: 6,
+    name: '家鍵右 · 混合',
+    letters: ['J', 'K', 'L'],
+    caseMode: 'mixed',
+    keysLabel: 'J j K k',
+    description: '右手大細階混合。',
+  }),
+
+  // —— 上排 QWER ——
+  practiceLevel({
+    id: 7,
+    name: '上排 · 大寫',
+    letters: ['Q', 'W', 'E', 'R'],
+    caseMode: 'upper',
+    keysLabel: 'Q W E R',
+    description: '鍵盤上排左邊。',
+  }),
+  practiceLevel({
+    id: 8,
+    name: '上排 · 小寫',
+    letters: ['Q', 'W', 'E', 'R'],
+    caseMode: 'lower',
+    keysLabel: 'q w e r',
+    description: '上排小寫。',
+  }),
+
+  // —— 形狀：直筆 I L T ——
+  practiceLevel({
+    id: 9,
+    name: '直筆 · 大寫',
+    letters: ['I', 'L', 'T'],
+    caseMode: 'upper',
+    keysLabel: 'I L T',
+    description: '直筆形狀：I L T。',
+  }),
+  practiceLevel({
+    id: 10,
+    name: '直筆 · 小寫',
+    letters: ['I', 'L', 'T'],
+    caseMode: 'lower',
+    keysLabel: 'i l t',
+    description: '直筆小寫。',
+  }),
+
+  // —— 形狀：圓形 O C G ——
+  practiceLevel({
+    id: 11,
+    name: '圓形 · 大寫',
+    letters: ['O', 'C', 'G'],
+    caseMode: 'upper',
+    keysLabel: 'O C G',
+    description: '圓形字母：O C G。',
+  }),
+  practiceLevel({
+    id: 12,
+    name: '圓形 · 小寫',
+    letters: ['O', 'C', 'G'],
+    caseMode: 'lower',
+    keysLabel: 'o c g',
+    description: '圓形小寫。',
+  }),
+];
+
+/** 挑戰模式：保留原 16 級（id 0–15），較難／可有計時 */
+export const CHALLENGE_LEVELS: Level[] = [
+  {
+    id: 0,
+    name: '航海圖',
+    tier: 'tutorial',
+    description: '歡迎來到海盜船長訓練！首先認識你的鍵盤 3 大區域。',
+    spells: [],
+    enemiesPerWave: 0,
+    timeLimit: 0,
     comboEnabled: false,
     spellPowerEnabled: false,
     backspaceEnabled: false,
     deleteEnabled: false,
     capsLockEnabled: false,
+    track: 'challenge',
   },
-
-  // L6 — Continuous letters, combo enabled
+  {
+    id: 1,
+    name: '小巡邏艇',
+    tier: 'apprentice',
+    description: '單字符射擊：A S D F',
+    spells: [
+      { id: 'c1-a', name: '左舷巡邏艇', tokens: [{ kind: 'char', value: 'a' }] },
+      { id: 'c1-s', name: '中巡邏艇', tokens: [{ kind: 'char', value: 's' }] },
+      { id: 'c1-d', name: '右巡邏艇', tokens: [{ kind: 'char', value: 'd' }] },
+      { id: 'c1-f', name: '護衛艇', tokens: [{ kind: 'char', value: 'f' }] },
+    ],
+    enemiesPerWave: 1,
+    timeLimit: 0,
+    comboEnabled: false,
+    spellPowerEnabled: false,
+    backspaceEnabled: false,
+    deleteEnabled: false,
+    capsLockEnabled: false,
+    track: 'challenge',
+    softFail: false,
+    caseInsensitive: true,
+    allowedKeys: ['a', 's', 'd', 'f'],
+  },
+  {
+    id: 2,
+    name: '商船隊',
+    tier: 'apprentice',
+    description: '右手家鍵 J K L',
+    spells: [
+      { id: 'c2-j', name: '小型商船', tokens: [{ kind: 'char', value: 'j' }] },
+      { id: 'c2-k', name: '中型商船', tokens: [{ kind: 'char', value: 'k' }] },
+      { id: 'c2-l', name: '大型商船', tokens: [{ kind: 'char', value: 'l' }] },
+    ],
+    enemiesPerWave: 1,
+    timeLimit: 0,
+    comboEnabled: false,
+    spellPowerEnabled: false,
+    backspaceEnabled: false,
+    deleteEnabled: false,
+    capsLockEnabled: false,
+    track: 'challenge',
+    softFail: false,
+    caseInsensitive: true,
+    allowedKeys: ['j', 'k', 'l'],
+  },
+  {
+    id: 3,
+    name: '漁船隊',
+    tier: 'apprentice',
+    description: '數字 1 2 3',
+    spells: [
+      { id: 'c3-1', name: '漁船 1 號', tokens: [{ kind: 'char', value: '1' }] },
+      { id: 'c3-2', name: '漁船 2 號', tokens: [{ kind: 'char', value: '2' }] },
+      { id: 'c3-3', name: '漁船 3 號', tokens: [{ kind: 'char', value: '3' }] },
+    ],
+    enemiesPerWave: 1,
+    timeLimit: 0,
+    comboEnabled: false,
+    spellPowerEnabled: false,
+    backspaceEnabled: false,
+    deleteEnabled: false,
+    capsLockEnabled: false,
+    track: 'challenge',
+  },
+  {
+    id: 4,
+    name: '海盜斥侯',
+    tier: 'apprentice',
+    description: '數字 4 5 6 · 有限時',
+    spells: [
+      { id: 'c4-4', name: '斥侯 4 號', tokens: [{ kind: 'char', value: '4' }] },
+      { id: 'c4-5', name: '斥侯 5 號', tokens: [{ kind: 'char', value: '5' }] },
+      { id: 'c4-6', name: '斥侯 6 號', tokens: [{ kind: 'char', value: '6' }] },
+    ],
+    enemiesPerWave: 1,
+    timeLimit: 25,
+    comboEnabled: false,
+    spellPowerEnabled: false,
+    backspaceEnabled: false,
+    deleteEnabled: false,
+    capsLockEnabled: false,
+    track: 'challenge',
+  },
+  {
+    id: 5,
+    name: '入港申請',
+    tier: 'apprentice',
+    description: '字母 + Enter',
+    spells: [
+      {
+        id: 'c5-ab',
+        name: '兩艦隊',
+        tokens: [
+          { kind: 'char', value: 'a' },
+          { kind: 'char', value: 'b' },
+          { kind: 'enter' },
+        ],
+      },
+    ],
+    enemiesPerWave: 1,
+    timeLimit: 0,
+    comboEnabled: false,
+    spellPowerEnabled: false,
+    backspaceEnabled: false,
+    deleteEnabled: false,
+    capsLockEnabled: false,
+    track: 'challenge',
+    caseInsensitive: true,
+  },
   {
     id: 6,
     name: '護衛艦隊',
     tier: 'journeyman',
-    description: '連續打 abc 等同排序列，combo 啟用。',
+    description: '連續 abc',
     spells: [
-      { id: 'l6-abc', name: '三連艦隊', tokens: [
-        { kind: 'char', value: 'a' }, { kind: 'char', value: 'b' }, { kind: 'char', value: 'c' },
-      ]},
-      { id: 'l6-def', name: '另一艦隊', tokens: [
-        { kind: 'char', value: 'd' }, { kind: 'char', value: 'e' }, { kind: 'char', value: 'f' },
-      ]},
+      {
+        id: 'c6-abc',
+        name: '三連艦隊',
+        tokens: [
+          { kind: 'char', value: 'a' },
+          { kind: 'char', value: 'b' },
+          { kind: 'char', value: 'c' },
+        ],
+      },
+      {
+        id: 'c6-def',
+        name: '另一艦隊',
+        tokens: [
+          { kind: 'char', value: 'd' },
+          { kind: 'char', value: 'e' },
+          { kind: 'char', value: 'f' },
+        ],
+      },
     ],
     enemiesPerWave: 2,
-    timeLimit: 15,
+    timeLimit: 0,
     comboEnabled: true,
     spellPowerEnabled: false,
     backspaceEnabled: false,
     deleteEnabled: false,
     capsLockEnabled: false,
+    track: 'challenge',
+    caseInsensitive: true,
   },
-
-  // L7 — Skip letters
   {
     id: 7,
     name: '海盜同盟',
     tier: 'journeyman',
-    description: '跨手指跳躍 ajk。',
+    description: '跳躍 ajk',
     spells: [
-      { id: 'l7-ajk', name: '跳躍艦隊', tokens: [
-        { kind: 'char', value: 'a' }, { kind: 'char', value: 'j' }, { kind: 'char', value: 'k' },
-      ]},
+      {
+        id: 'c7-ajk',
+        name: '跳躍艦隊',
+        tokens: [
+          { kind: 'char', value: 'a' },
+          { kind: 'char', value: 'j' },
+          { kind: 'char', value: 'k' },
+        ],
+      },
     ],
     enemiesPerWave: 2,
-    timeLimit: 15,
+    timeLimit: 0,
     comboEnabled: true,
     spellPowerEnabled: false,
     backspaceEnabled: false,
     deleteEnabled: false,
     capsLockEnabled: false,
+    track: 'challenge',
+    caseInsensitive: true,
   },
-
-  // L8 — Backspace
   {
     id: 8,
     name: '修正射擊',
     tier: 'journeyman',
-    description: '打錯可用 Backspace 修正。',
+    description: '可用 Backspace',
     spells: [
-      { id: 'l8-correct', name: '修正射擊', tokens: [
-        { kind: 'char', value: 'a' },
-        { kind: 'char', value: 's' },
-        { kind: 'char', value: 'd' },
-      ]},
+      {
+        id: 'c8-asd',
+        name: '修正射擊',
+        tokens: [
+          { kind: 'char', value: 'a' },
+          { kind: 'char', value: 's' },
+          { kind: 'char', value: 'd' },
+        ],
+      },
     ],
     enemiesPerWave: 2,
-    timeLimit: 15,
+    timeLimit: 0,
     comboEnabled: true,
     spellPowerEnabled: false,
     backspaceEnabled: true,
     deleteEnabled: false,
     capsLockEnabled: false,
+    track: 'challenge',
+    caseInsensitive: true,
   },
-
-  // L9 — All numbers
   {
     id: 9,
     name: '全數字艦隊',
     tier: 'journeyman',
-    description: '完整頂排 0-9。',
+    description: '頂排數字',
     spells: [
-      { id: 'l9-789', name: '頂排一段', tokens: [
-        { kind: 'char', value: '7' }, { kind: 'char', value: '8' }, { kind: 'char', value: '9' },
-      ]},
-      { id: 'l9-456', name: '頂排二段', tokens: [
-        { kind: 'char', value: '4' }, { kind: 'char', value: '5' }, { kind: 'char', value: '6' },
-      ]},
-      { id: 'l9-1230', name: '頂排三段', tokens: [
-        { kind: 'char', value: '1' }, { kind: 'char', value: '2' }, { kind: 'char', value: '3' }, { kind: 'char', value: '0' },
-      ]},
+      {
+        id: 'c9-789',
+        name: '頂排一段',
+        tokens: [
+          { kind: 'char', value: '7' },
+          { kind: 'char', value: '8' },
+          { kind: 'char', value: '9' },
+        ],
+      },
+      {
+        id: 'c9-456',
+        name: '頂排二段',
+        tokens: [
+          { kind: 'char', value: '4' },
+          { kind: 'char', value: '5' },
+          { kind: 'char', value: '6' },
+        ],
+      },
     ],
-    enemiesPerWave: 3,
-    timeLimit: 15,
+    enemiesPerWave: 2,
+    timeLimit: 0,
     comboEnabled: true,
     spellPowerEnabled: false,
     backspaceEnabled: true,
     deleteEnabled: false,
     capsLockEnabled: false,
+    track: 'challenge',
   },
-
-  // L10 — Enter sequence, spell power enabled
   {
     id: 10,
     name: '二段砲擊',
     tier: 'journeyman',
-    description: '打一個艦名按 Enter，再打下一個。1/5/0 鍵可換炮彈。',
+    description: '字母 + Enter 序列',
     spells: [
-      { id: 'l10-ab', name: '二段砲擊', tokens: [
-        { kind: 'char', value: 'a' }, { kind: 'enter' },
-        { kind: 'char', value: 'b' }, { kind: 'enter' },
-        { kind: 'char', value: 'c' }, { kind: 'enter' },
-      ]},
+      {
+        id: 'c10-ab',
+        name: '二段砲擊',
+        tokens: [
+          { kind: 'char', value: 'a' },
+          { kind: 'enter' },
+          { kind: 'char', value: 'b' },
+          { kind: 'enter' },
+        ],
+      },
     ],
-    enemiesPerWave: 3,
-    timeLimit: 15,
+    enemiesPerWave: 2,
+    timeLimit: 0,
     comboEnabled: true,
     spellPowerEnabled: true,
     backspaceEnabled: true,
     deleteEnabled: false,
     capsLockEnabled: false,
+    track: 'challenge',
+    caseInsensitive: true,
   },
-
-  // L11 — Caps Lock first time
   {
     id: 11,
     name: '敵軍旗艦',
     tier: 'mage',
-    description: '敵人是大階艦名 ASD，需開 Caps Lock。',
+    description: '大階 ASD',
     spells: [
-      { id: 'l11-asd', name: '敵軍旗艦', tokens: [
-        { kind: 'capslock' },
-        { kind: 'char', value: 'A' },
-        { kind: 'char', value: 'S' },
-        { kind: 'char', value: 'D' },
-      ], requiresCapsLock: true},
+      {
+        id: 'c11-asd',
+        name: '敵軍旗艦',
+        tokens: [
+          { kind: 'char', value: 'A' },
+          { kind: 'char', value: 'S' },
+          { kind: 'char', value: 'D' },
+        ],
+        requiresCapsLock: true,
+      },
     ],
-    enemiesPerWave: 3,
-    timeLimit: 12,
+    enemiesPerWave: 2,
+    timeLimit: 0,
     comboEnabled: true,
-    spellPowerEnabled: true,
+    spellPowerEnabled: false,
     backspaceEnabled: true,
     deleteEnabled: false,
     capsLockEnabled: true,
+    track: 'challenge',
+    caseInsensitive: false,
   },
-
-  // L12 — Mixed case
   {
     id: 12,
     name: '海軍上將',
     tier: 'mage',
-    description: '混合大階與小階 FiRe，切換 Caps Lock。',
+    description: '混合大細階',
     spells: [
-      { id: 'l12-mix', name: '上將旗', tokens: [
-        { kind: 'capslock' },
-        { kind: 'char', value: 'F' },
-        { kind: 'capslock' },
-        { kind: 'char', value: 'i' },
-        { kind: 'char', value: 'r' },
-        { kind: 'char', value: 'e' },
-      ]},
+      {
+        id: 'c12-mix',
+        name: '上將旗',
+        tokens: [
+          { kind: 'char', value: 'F' },
+          { kind: 'char', value: 'i' },
+          { kind: 'char', value: 'R' },
+          { kind: 'char', value: 'e' },
+        ],
+      },
     ],
-    enemiesPerWave: 4,
-    timeLimit: 12,
+    enemiesPerWave: 2,
+    timeLimit: 0,
     comboEnabled: true,
-    spellPowerEnabled: true,
+    spellPowerEnabled: false,
     backspaceEnabled: true,
     deleteEnabled: false,
     capsLockEnabled: true,
+    track: 'challenge',
+    caseInsensitive: false,
   },
-
-  // L13 — Delete
   {
     id: 13,
     name: '冰山清除',
     tier: 'mage',
-    description: '海上會出現冰山障礙，按 Delete 清除。',
+    description: 'Delete + 字母',
     spells: [
-      { id: 'l13-clear', name: '清除冰山', tokens: [
-        { kind: 'delete' },
-        { kind: 'char', value: 'a' },
-        { kind: 'char', value: 'b' },
-      ]},
+      {
+        id: 'c13-clear',
+        name: '清除冰山',
+        tokens: [
+          { kind: 'delete' },
+          { kind: 'char', value: 'a' },
+          { kind: 'char', value: 'b' },
+        ],
+      },
     ],
-    enemiesPerWave: 4,
-    timeLimit: 10,
+    enemiesPerWave: 2,
+    timeLimit: 0,
     comboEnabled: true,
-    spellPowerEnabled: true,
+    spellPowerEnabled: false,
     backspaceEnabled: true,
     deleteEnabled: true,
-    capsLockEnabled: true,
+    capsLockEnabled: false,
+    track: 'challenge',
+    caseInsensitive: true,
   },
-
-  // L14 — Full English word
   {
     id: 14,
     name: '求救訊號',
     tier: 'archmage',
-    description: '完整英文單詞：大階 HELP + Enter。',
+    description: 'HELP + Enter',
     spells: [
-      { id: 'l14-help', name: 'HELP', tokens: [
-        { kind: 'capslock' },
-        { kind: 'char', value: 'H' },
-        { kind: 'char', value: 'E' },
-        { kind: 'char', value: 'L' },
-        { kind: 'char', value: 'P' },
-        { kind: 'enter' },
-      ], requiresCapsLock: true},
+      {
+        id: 'c14-help',
+        name: 'HELP',
+        tokens: [
+          { kind: 'char', value: 'H' },
+          { kind: 'char', value: 'E' },
+          { kind: 'char', value: 'L' },
+          { kind: 'char', value: 'P' },
+          { kind: 'enter' },
+        ],
+        requiresCapsLock: true,
+      },
     ],
-    enemiesPerWave: 4,
-    timeLimit: 8,
+    enemiesPerWave: 2,
+    timeLimit: 0,
     comboEnabled: true,
-    spellPowerEnabled: true,
+    spellPowerEnabled: false,
     backspaceEnabled: true,
-    deleteEnabled: true,
+    deleteEnabled: false,
     capsLockEnabled: true,
+    track: 'challenge',
   },
-
-  // L15 — BOSS
   {
     id: 15,
     name: '黑珍珠號',
     tier: 'boss',
-    description: '最終試煉！施咒 BLACK PEARL! 擊沉幽靈船長。',
+    description: 'BOSS：BLACKPEARL',
     spells: [
-      { id: 'l15-boss', name: 'BLACK PEARL!', tokens: [
-        { kind: 'capslock' },
-        { kind: 'char', value: 'B' }, { kind: 'char', value: 'L' }, { kind: 'char', value: 'A' },
-        { kind: 'char', value: 'C' }, { kind: 'char', value: 'K' },
-        { kind: 'char', value: 'P' }, { kind: 'char', value: 'E' }, { kind: 'char', value: 'A' },
-        { kind: 'char', value: 'R' }, { kind: 'char', value: 'L' },
-        { kind: 'enter' },
-      ], requiresCapsLock: true},
+      {
+        id: 'c15-boss',
+        name: 'BLACK PEARL!',
+        tokens: [
+          { kind: 'char', value: 'B' },
+          { kind: 'char', value: 'L' },
+          { kind: 'char', value: 'A' },
+          { kind: 'char', value: 'C' },
+          { kind: 'char', value: 'K' },
+          { kind: 'char', value: 'P' },
+          { kind: 'char', value: 'E' },
+          { kind: 'char', value: 'A' },
+          { kind: 'char', value: 'R' },
+          { kind: 'char', value: 'L' },
+          { kind: 'enter' },
+        ],
+        requiresCapsLock: true,
+      },
     ],
     enemiesPerWave: 1,
-    // 12 tokens (Caps + BLACKPEARL + Enter) — 5s was unwinnable for primary
-    timeLimit: 30,
+    timeLimit: 0,
     comboEnabled: true,
-    spellPowerEnabled: true,
+    spellPowerEnabled: false,
     backspaceEnabled: true,
-    deleteEnabled: true,
+    deleteEnabled: false,
     capsLockEnabled: true,
+    track: 'challenge',
   },
 ];
 
+/** 預設導出 = 練習主線（相容舊 import） */
+export const LEVELS = PRACTICE_LEVELS;
+
+export const PRACTICE_MAX = PRACTICE_LEVELS[PRACTICE_LEVELS.length - 1]?.id ?? 12;
+export const CHALLENGE_MAX = 15;
+
 export function getLevel(id: number): Level {
-  const level = LEVELS.find((l) => l.id === id);
-  if (!level) throw new Error(`Level ${id} not found`);
+  const level = PRACTICE_LEVELS.find((l) => l.id === id);
+  if (!level) throw new Error(`Practice level ${id} not found`);
   return level;
+}
+
+export function getChallengeLevel(id: number): Level {
+  const level = CHALLENGE_LEVELS.find((l) => l.id === id);
+  if (!level) throw new Error(`Challenge level ${id} not found`);
+  return level;
+}
+
+export function getLevelByTrack(track: 'practice' | 'challenge', id: number): Level {
+  return track === 'challenge' ? getChallengeLevel(id) : getLevel(id);
 }

@@ -1,71 +1,68 @@
-// ============================================================================
-// Core game types — Pirate Captain's Cannon
-// ============================================================================
+// ===========================================================================
+// Core game types — Pirate Captain's Cannon (SEN 中度)
+// ===========================================================================
 
 /** A single key that can appear on a spell / cannon command */
 export type KeyToken =
-  | { kind: 'char'; value: string }      // 'a', 'A', '1', etc.
-  | { kind: 'enter' }                     // Enter / Return
-  | { kind: 'backspace' }                 // ⌫ Backspace
-  | { kind: 'delete' }                    // ⌦ Delete
-  | { kind: 'capslock' }                  // ⇪ Caps Lock toggle
+  | { kind: 'char'; value: string }
+  | { kind: 'enter' }
+  | { kind: 'backspace' }
+  | { kind: 'delete' }
+  | { kind: 'capslock' }
   | { kind: 'arrow'; direction: 'up' | 'down' | 'left' | 'right' };
 
-/** A complete cannon command (sequence of KeyTokens) */
 export interface Spell {
   id: string;
   name: string;
   tokens: KeyToken[];
-  /** Whether the command needs Caps Lock ON before typing */
   requiresCapsLock?: boolean;
 }
 
-/** Enemy ship on the battle arena */
 export interface Enemy {
   id: string;
-  /** Ship's "name" character on the flag */
   rune: string;
   hp: number;
   maxHp: number;
-  /** CSS position as % of arena */
   x: number;
   y: number;
   isTarget?: boolean;
 }
 
-/** A single level (L0..L15) */
+export type CaseMode = 'upper' | 'lower' | 'mixed';
+export type LevelTrack = 'practice' | 'challenge';
+export type KbMode = 'big' | 'qwerty';
+
 export interface Level {
-  id: number;            // 0..15
-  name: string;          // e.g. "小巡邏艇"
+  id: number;
+  name: string;
   tier: 'tutorial' | 'apprentice' | 'journeyman' | 'mage' | 'archmage' | 'boss';
   description: string;
-  /** The cannon command(s) to complete in this level */
   spells: Spell[];
-  /** Number of enemies on screen at once */
   enemiesPerWave: number;
-  /** Time limit per spell in seconds; 0 = no timer */
   timeLimit: number;
-  /** Combo system available? */
   comboEnabled: boolean;
-  /** Cannon-type switch via 1/5/0 keys available? */
   spellPowerEnabled: boolean;
-  /** Backspace allowed for typo correction */
   backspaceEnabled: boolean;
-  /** Delete allowed for clearing obstacles */
   deleteEnabled: boolean;
-  /** Caps Lock required for this level */
   capsLockEnabled: boolean;
+  track?: LevelTrack;
+  caseMode?: CaseMode;
+  allowedKeys?: string[];
+  softFail?: boolean;
+  caseInsensitive?: boolean;
+  keysLabel?: string;
 }
 
-/** Progress saved to localStorage */
 export interface Progress {
   highestLevelUnlocked: number;
   starsByLevel: Record<number, 0 | 1 | 2 | 3>;
   totalLevelsCompleted: number;
   bestCombo: number;
+  challengeUnlocked?: number;
+  challengeStars?: Record<number, 0 | 1 | 2 | 3>;
+  kbMode?: KbMode;
 }
 
-/** Live game state held in context */
 export interface GameState {
   hp: number;
   maxHp: number;
@@ -77,11 +74,9 @@ export interface GameState {
   remainingSeconds: number;
   capLockOn: boolean;
   gameStatus: 'idle' | 'playing' | 'won' | 'lost';
-  /** Currently selected cannon type (1/5/0) */
   cannonType: 'normal' | 'fire' | 'ultimate';
 }
 
-/** Helper to extract plain character string from a KeyToken */
 export function tokenToKey(token: KeyToken): string {
   switch (token.kind) {
     case 'char': return token.value;
@@ -93,7 +88,12 @@ export function tokenToKey(token: KeyToken): string {
   }
 }
 
-/** Reverse: keyboard event key string → display char */
+/**
+ * Map KeyboardEvent.key → KeyToken.
+ * - Keep Shift-produced case as-is (A stays A).
+ * - When capsLockOn and letter is lowercase, force upper.
+ * - Digits / symbols pass through.
+ */
 export function keyEventToChar(key: string, capsLockOn: boolean): KeyToken | null {
   if (key === 'Enter') return { kind: 'enter' };
   if (key === 'Backspace') return { kind: 'backspace' };
@@ -104,7 +104,14 @@ export function keyEventToChar(key: string, capsLockOn: boolean): KeyToken | nul
     return { kind: 'arrow', direction: dir };
   }
   if (key.length === 1) {
-    return { kind: 'char', value: capsLockOn ? key.toUpperCase() : key.toLowerCase() };
+    if (/[a-zA-Z]/.test(key)) {
+      if (capsLockOn) {
+        return { kind: 'char', value: key.toUpperCase() };
+      }
+      // Preserve actual typed case (Shift+a → 'A' from browser)
+      return { kind: 'char', value: key };
+    }
+    return { kind: 'char', value: key };
   }
   return null;
 }

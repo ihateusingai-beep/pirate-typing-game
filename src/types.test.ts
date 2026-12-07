@@ -25,17 +25,17 @@ describe('keyEventToChar', () => {
     expect(keyEventToChar('ArrowRight', false)).toEqual({ kind: 'arrow', direction: 'right' });
   });
 
-  it('lowercases single-char keys when capsLock is off', () => {
+  it('keeps typed case when capsLock is off (Shift may produce upper)', () => {
     expect(keyEventToChar('a', false)).toEqual({ kind: 'char', value: 'a' });
-    expect(keyEventToChar('A', false)).toEqual({ kind: 'char', value: 'a' }); // browser e.key may be A even without capsLock (e.g., Shift held)
+    expect(keyEventToChar('A', false)).toEqual({ kind: 'char', value: 'A' });
   });
 
-  it('uppercases single-char keys when capsLock is on (case-sensitive downstream match)', () => {
+  it('uppercases letters when capsLock is on', () => {
     expect(keyEventToChar('a', true)).toEqual({ kind: 'char', value: 'A' });
-    expect(keyEventToChar('5', true)).toEqual({ kind: 'char', value: '5' }); // digits not affected
+    expect(keyEventToChar('5', true)).toEqual({ kind: 'char', value: '5' });
   });
 
-  it('returns null for keys that are not actionable (e.g. F-keys, Tab)', () => {
+  it('returns null for keys that are not actionable', () => {
     expect(keyEventToChar('F1', false)).toBeNull();
     expect(keyEventToChar('Tab', false)).toBeNull();
     expect(keyEventToChar('Shift', false)).toBeNull();
