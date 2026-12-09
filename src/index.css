@@ -113,3 +113,215 @@
 @keyframes wave-roll {
   to { transform: translateX(-50%); }
 }
+
+/* ---- gamedev-feel SEN DOM juice (v0.2.1) ---- */
+.feel-arena {
+  position: absolute;
+  inset: 0;
+  bottom: 10rem;
+  will-change: transform;
+}
+.feel-arena.is-shake {
+  animation: feel-shake var(--feel-shake-ms, 200ms) ease-out both;
+}
+.feel-arena.is-hitstop .float,
+.feel-arena.is-hitstop .rock {
+  animation-play-state: paused !important;
+}
+.feel-arena.is-finisher {
+  animation: feel-finisher var(--feel-finisher-ms, 620ms) ease-in-out both;
+  transform-origin: 50% 55%;
+}
+
+.feel-target-pop {
+  animation: feel-squash-pop var(--feel-pop-ms, 180ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transform-origin: 50% 60%;
+}
+.feel-ship-wrap.is-firing-inner {
+  animation: feel-ship-recoil 0.28s ease-out both;
+}
+.feel-ship-wrap.is-squash {
+  animation: feel-squash-pop 0.18s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.feel-enemy-wrap.is-hit {
+  animation: feel-hit-recoil 0.34s ease-out both;
+}
+.feel-enemy-wrap.is-sinking {
+  animation: feel-sink 0.55s ease-in forwards;
+  pointer-events: none;
+}
+
+.feel-wrong-pulse {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  box-shadow: inset 0 0 0 4px rgba(220, 38, 38, 0.55);
+  animation: feel-wrong-fade 0.32s ease-out both;
+}
+.feel-ok-edge {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  box-shadow: inset 0 0 0 4px rgba(74, 222, 128, 0.5);
+  animation: feel-ok-fade 0.2s ease-out both;
+}
+
+.feel-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  overflow: hidden;
+}
+.feel-projectile {
+  position: absolute;
+  left: var(--fx-x0, 50%);
+  top: var(--fx-y0, 90%);
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff7ed 0%, var(--fx-color, #ef4444) 45%, transparent 72%);
+  box-shadow: 0 0 12px 2px var(--fx-color, #ef4444);
+  animation: feel-proj-fly linear both;
+  z-index: 13;
+}
+.feel-projectile.is-trail {
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
+  opacity: 0.4;
+  filter: blur(0.5px);
+}
+.feel-spark {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  margin-top: -18px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fff 0%, var(--fx-color, #f97316) 35%, transparent 70%),
+    conic-gradient(from 0deg, transparent 0 20%, var(--fx-color, #f97316) 20% 28%, transparent 28% 100%);
+  animation: feel-spark-burst 0.5s ease-out both;
+  z-index: 14;
+}
+.feel-debris {
+  position: absolute;
+  width: 8px;
+  height: 6px;
+  margin-left: -4px;
+  margin-top: -3px;
+  border-radius: 1px;
+  background: var(--fx-color, #b45309);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.35);
+  animation: feel-debris-fly ease-in both;
+  z-index: 14;
+}
+.feel-float {
+  position: absolute;
+  margin-left: -12px;
+  font-size: 28px;
+  font-weight: 800;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  animation: feel-float-up 0.9s ease-out both;
+  z-index: 15;
+  pointer-events: none;
+}
+
+@keyframes feel-shake {
+  0% { transform: translate(0, 0); }
+  18% { transform: translate(calc(var(--feel-shake-px, 4px) * 1), calc(var(--feel-shake-px, 4px) * -0.6)); }
+  36% { transform: translate(calc(var(--feel-shake-px, 4px) * -0.9), calc(var(--feel-shake-px, 4px) * 0.5)); }
+  54% { transform: translate(calc(var(--feel-shake-px, 4px) * 0.55), calc(var(--feel-shake-px, 4px) * -0.35)); }
+  72% { transform: translate(calc(var(--feel-shake-px, 4px) * -0.3), calc(var(--feel-shake-px, 4px) * 0.2)); }
+  100% { transform: translate(0, 0); }
+}
+@keyframes feel-finisher {
+  0% { transform: scale(1); filter: brightness(1); }
+  35% { transform: scale(var(--feel-finisher-zoom, 1.06)); filter: brightness(1.12); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+@keyframes feel-squash-pop {
+  0% { transform: scale(1, 1); }
+  35% { transform: scale(1.18, 0.82); }
+  65% { transform: scale(0.92, 1.1); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes feel-ship-recoil {
+  0% { transform: translate(-50%, 0) scale(1, 1); }
+  30% { transform: translate(-50%, 4px) scale(1.08, 0.88); }
+  100% { transform: translate(-50%, 0) scale(1, 1); }
+}
+@keyframes feel-hit-recoil {
+  0% { transform: translate(-50%, -50%) translateX(0); }
+  30% { transform: translate(-50%, -50%) translateX(10px) rotate(4deg); }
+  100% { transform: translate(-50%, -50%) translateX(0) rotate(0); }
+}
+@keyframes feel-sink {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0) scale(1); filter: brightness(1); }
+  100% { opacity: 0; transform: translate(-50%, -10%) rotate(-55deg) scale(0.7); filter: brightness(0.5); }
+}
+@keyframes feel-wrong-fade {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes feel-ok-fade {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes feel-proj-fly {
+  0% {
+    left: var(--fx-x0, 50%);
+    top: var(--fx-y0, 90%);
+    transform: scale(1);
+    opacity: 1;
+  }
+  85% { opacity: 1; }
+  100% {
+    left: var(--fx-x1, 50%);
+    top: var(--fx-y1, 30%);
+    transform: scale(0.65);
+    opacity: 0.12;
+  }
+}
+@keyframes feel-spark-burst {
+  0% { transform: scale(0.3); opacity: 1; }
+  50% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@keyframes feel-debris-fly {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate(var(--fx-dx, 20px), var(--fx-dy, 40px)) rotate(var(--fx-rot, 120deg)); opacity: 0; }
+}
+@keyframes feel-float-up {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  20% { opacity: 1; transform: translateY(-8px) scale(1.15); }
+  100% { transform: translateY(-48px) scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feel-arena.is-shake,
+  .feel-arena.is-finisher,
+  .feel-target-pop,
+  .feel-ship-wrap.is-firing-inner,
+  .feel-ship-wrap.is-squash,
+  .feel-enemy-wrap.is-hit,
+  .feel-projectile,
+  .feel-spark,
+  .feel-debris {
+    animation: none !important;
+  }
+  .feel-enemy-wrap.is-sinking {
+    animation: feel-sink-reduced 0.35s ease-out forwards;
+  }
+  @keyframes feel-sink-reduced {
+    to { opacity: 0; }
+  }
+}
+/* BUILD:pirate-feel-v0.2.1 */
